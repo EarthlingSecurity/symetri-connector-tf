@@ -11,7 +11,7 @@ resource "aws_iam_role" "symetri-role" {
         Effect = "Allow"
         Principal = {
           AWS = [
-            "arn:aws:iam::<AWS_ACCOUNT_ID>:user/symetri"
+            "arn:aws:iam::<AWS_ACCOUNT_ID>:user/backend_user"
           ]
         }
         Action = "sts:AssumeRole"
