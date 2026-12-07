@@ -54,8 +54,6 @@
                 "cloudfront:ListRealtimeLogConfigs",
                 "cloudfront:ListResponseHeadersPolicies",
                 "cloudfront:ListStreamingDistributions",
-                "cloudfront:TagResource",
-                "cloudfront:UntagResource",
                 "cloudtrail:GetEventSelectors",
                 "cloudtrail:GetInsightSelectors",
                 "cloudtrail:GetTrail",
