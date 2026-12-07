@@ -1,0 +1,93 @@
+name: ES Terraform / IaC Security Scan
+
+on:
+  pull_request:
+    types: [synchronize, reopened, ready_for_review]
+  workflow_dispatch: {}
+
+env:
+  TRIVY_VERSION: '0.70.0'
+  GITLEAKS_VERSION: '8.18.4'
+
+jobs:
+  terraform-misconfig-scan:
+    name: Terraform Misconfiguration Scan
+    runs-on: ubuntu-latest
+    if: github.event.pull_request.draft == false
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Install Trivy
+        run: |
+          wget -q https://github.com/aquasecurity/trivy/releases/download/v${{ env.TRIVY_VERSION }}/trivy_${{ env.TRIVY_VERSION }}_Linux-64bit.tar.gz
+          tar -xzf trivy_${{ env.TRIVY_VERSION }}_Linux-64bit.tar.gz && sudo mv trivy /usr/local/bin/
+      - name: Scan Terraform misconfigurations
+        id: tf-scan
+        continue-on-error: true
+        run: |
+          trivy fs . \
+            --scanners misconfig \
+            --severity CRITICAL,HIGH,MEDIUM \
+            --format table \
+            --exit-code 1
+      - name: Post PR comment on failure
+        if: github.event_name == 'pull_request' && steps.tf-scan.outcome == 'failure'
+        run: |
+          SUMMARY=$(trivy fs . --scanners misconfig --severity CRITICAL,HIGH,MEDIUM --format table --exit-code 0 2>&1)
+          gh pr comment ${{ github.event.pull_request.number }} --body "## Terraform Misconfiguration Scan — Findings
+
+          \`\`\`
+          ${SUMMARY}
+          \`\`\`
+          **This PR is blocked until all Terraform misconfigurations are resolved.**"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Fail if misconfigurations found
+        if: steps.tf-scan.outcome == 'failure'
+        run: exit 1
+
+  secret-scan:
+    name: Secret Scan (Terraform + All Files)
+    runs-on: ubuntu-latest
+    if: github.event.pull_request.draft == false
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - name: Install Trivy
+        run: |
+          wget -q https://github.com/aquasecurity/trivy/releases/download/v${{ env.TRIVY_VERSION }}/trivy_${{ env.TRIVY_VERSION }}_Linux-64bit.tar.gz
+          tar -xzf trivy_${{ env.TRIVY_VERSION }}_Linux-64bit.tar.gz && sudo mv trivy /usr/local/bin/
+      - name: Install Gitleaks
+        run: |
+          wget -q https://github.com/gitleaks/gitleaks/releases/download/v${{ env.GITLEAKS_VERSION }}/gitleaks_${{ env.GITLEAKS_VERSION }}_linux_x64.tar.gz
+          tar -xzf gitleaks_${{ env.GITLEAKS_VERSION }}_linux_x64.tar.gz && sudo mv gitleaks /usr/local/bin/
+      - name: Trivy secret scan
+        id: trivy-secrets
+        continue-on-error: true
+        run: trivy fs . --scanners secret --severity CRITICAL,HIGH,MEDIUM --format table --exit-code 1
+      - name: Gitleaks PR delta scan
+        id: gitleaks
+        continue-on-error: true
+        run: |
+          LOG_OPTS=()
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            LOG_OPTS=(--log-opts="origin/${{ github.base_ref }}..HEAD")
+          fi
+          gitleaks detect --source . "${LOG_OPTS[@]}" --report-format json --report-path gitleaks-report.json --redact
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: secret-scan-reports
+          path: |
+            gitleaks-report.json
+          retention-days: 30
+      - name: Fail if secrets found
+        if: steps.trivy-secrets.outcome == 'failure' || steps.gitleaks.outcome == 'failure'
+        run: exit 1
