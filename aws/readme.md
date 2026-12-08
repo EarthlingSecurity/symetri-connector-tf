@@ -10,6 +10,27 @@ This repository contains Terraform configuration for creating an AWS IAM role wi
 
 ## Deployment Steps
 
+### Before you start: two values Terraform needs
+
+| Variable | What it is | Where it comes from |
+| --- | --- | --- |
+| `symetri_trusted_principal_arn` | The Symetri backend role the IAM role trusts, and nothing else. It looks like `arn:aws:iam::<account-id>:role/<role-name>`. | Ask the Symetri team. |
+| `symetri_external_id` | The value Symetri must send to assume the role. Use 8 to 1224 characters: letters, digits and `+ = , . @ : / _ -`. | You choose it, for example with `uuidgen`. Keep it: you enter the same value in Symetri when you add the AWS connector. |
+
+Give them to Terraform in one of these ways:
+
+- Add them to a `terraform.tfvars` file next to `main.tf`. Don't commit this file, because it holds your external ID:
+
+  ```hcl
+  symetri_trusted_principal_arn = "<ARN from the Symetri team>"
+  symetri_external_id           = "<your external ID>"
+  ```
+
+- Pass them on the command line: `terraform apply -var="symetri_trusted_principal_arn=<ARN>" -var="symetri_external_id=<your external ID>"`
+- Or enter them when `terraform plan` / `terraform apply` asks.
+
+Terraform stops with an error if either one is missing or invalid, including the old `unique-external-id-value` placeholder.
+
 ### 1. Initialize the Terraform Configuration
 
 Once you have the `.tf` file, navigate to the directory containing the Terraform code and run the following command to initialize Terraform. This will install the necessary provider plugins (AWS in this case).

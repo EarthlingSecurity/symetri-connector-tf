@@ -3,6 +3,42 @@ provider "aws" {
   profile = "" # Change profile as needed
 }
 
+# ARN of the Symetri backend role that is allowed to assume the role below.
+# Ask the Symetri team for this value: they give you the full ARN of the role
+# your Symetri environment uses (for example arn:aws:iam::<account-id>:role/<role-name>).
+# Only that role is trusted. Set it in terraform.tfvars, with
+# -var="symetri_trusted_principal_arn=...", or enter it when Terraform asks.
+variable "symetri_trusted_principal_arn" {
+  description = "Full ARN of the Symetri backend role to trust. Ask the Symetri team for it."
+  type        = string
+
+  validation {
+    condition     = can(regex("^arn:aws[a-z-]*:iam::[0-9]{12}:(role|user)/.+$", var.symetri_trusted_principal_arn))
+    error_message = "Enter the full IAM role ARN the Symetri team gave you, e.g. arn:aws:iam::<account-id>:role/<role-name>."
+  }
+}
+
+# External ID that Symetri must send when it assumes the role below.
+# Choose your own hard-to-guess value (for example the output of `uuidgen`) and
+# keep it: you enter the same value in Symetri, together with the role ARN,
+# when you add the AWS connector. Set it in terraform.tfvars, with
+# -var="symetri_external_id=...", or enter it when Terraform asks.
+variable "symetri_external_id" {
+  description = "External ID Symetri must send to assume the role. Enter the same value in Symetri when you add the AWS connector."
+  type        = string
+  sensitive   = true
+
+  validation {
+    condition = (
+      length(var.symetri_external_id) >= 8 &&
+      length(var.symetri_external_id) <= 1224 &&
+      can(regex("^[A-Za-z0-9+=,.@:/_-]+$", var.symetri_external_id)) &&
+      var.symetri_external_id != "unique-external-id-value"
+    )
+    error_message = "Enter your own external ID: 8 to 1224 characters (letters, digits and + = , . @ : / _ -), not the example placeholder."
+  }
+}
+
 resource "aws_iam_role" "symetri-role" {
   name = "symetri-audit-scan-role"
   assume_role_policy = jsonencode({
@@ -11,12 +47,14 @@ resource "aws_iam_role" "symetri-role" {
       {
         Effect = "Allow"
         Principal = {
-          AWS = "arn:aws:iam::<AWS_ACCOUNT_ID>:user/backend_user"
+          # Trusts only the Symetri backend role given in symetri_trusted_principal_arn (ask the Symetri team).
+          AWS = var.symetri_trusted_principal_arn
         }
         Action = "sts:AssumeRole"
         Condition = {
           StringEquals = {
-            "sts:ExternalId" = "unique-external-id-value" # Replace with your actual external ID  
+            # Symetri must send this external ID (symetri_external_id) to assume the role.
+            "sts:ExternalId" = var.symetri_external_id
           }
         }
       }
