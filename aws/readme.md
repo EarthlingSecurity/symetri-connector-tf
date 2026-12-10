@@ -31,6 +31,10 @@ Give them to Terraform in one of these ways:
 
 Terraform stops with an error if either one is missing or invalid, including the old `unique-external-id-value` placeholder.
 
+### AWS GovCloud
+
+Set `region` in the `provider "aws"` block of `main.tf` to your GovCloud region (`us-gov-west-1` or `us-gov-east-1`) and use a profile with GovCloud credentials. The AWS managed policy ARNs (`SecurityAudit`, `ViewOnlyAccess`) are built from that region's partition (`aws-us-gov`), so nothing else changes.
+
 ### 1. Initialize the Terraform Configuration
 
 Once you have the `.tf` file, navigate to the directory containing the Terraform code and run the following command to initialize Terraform. This will install the necessary provider plugins (AWS in this case).
@@ -72,11 +76,10 @@ Once Terraform has applied the configuration, verify that the IAM role and polic
 ## Files in this Repository
 
 - `main.tf` - Main Terraform configuration file
-- `Inventory_collect_policy.json` - IAM policy for inventory collection
-- `Inventory_collect_policy_2.json` - Additional inventory collection policy
+- `inventory_collect_policy.json` - IAM policy for inventory collection
+- `inventory_collect_policy_2.json` - Additional inventory collection policy
 - `inventory_collect_policy_3.json` - Read-only permissions for the inventory enrichment collectors (Keyspaces limited to its system tables)
 - `inventory_collect_policy_4.json` - Read-only permissions for the inventory enrichment collectors' security-configuration reads (continues policy 3, which is at its size limit)
-- `Inventory_mutate_policy.json` - IAM policy for inventory mutations
 
 ## Cleanup
 

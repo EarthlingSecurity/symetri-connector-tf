@@ -64,14 +64,19 @@ resource "aws_iam_role" "symetri-role" {
 
 
 
+# Partition of the provider's region: "aws" for commercial regions, "aws-us-gov" for
+# GovCloud (us-gov-west-1, us-gov-east-1), "aws-cn" for China. AWS managed policy ARNs
+# include it, so build them from it rather than hard-coding "arn:aws:".
+data "aws_partition" "current" {}
+
 resource "aws_iam_role_policy_attachment" "security_audit_policy" {
   role = aws_iam_role.symetri-role.name
-  policy_arn = "arn:aws:iam::aws:policy/SecurityAudit"
+  policy_arn = "arn:${data.aws_partition.current.partition}:iam::aws:policy/SecurityAudit"
 }
 
 resource "aws_iam_role_policy_attachment" "view_only_policy" {
   role = aws_iam_role.symetri-role.name
-  policy_arn = "arn:aws:iam::aws:policy/job-function/ViewOnlyAccess"
+  policy_arn = "arn:${data.aws_partition.current.partition}:iam::aws:policy/job-function/ViewOnlyAccess"
 }
 
 resource "aws_iam_policy" "inventory_collect_policy" {
