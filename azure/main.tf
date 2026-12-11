@@ -7,12 +7,14 @@
 #   - Azure Service Management "user_impersonation" API permission
 #   - The built-in "Reader" role on the subscription
 #
-# plus the rest of what the Symetri scanner (Prowler) needs for a full Azure scan,
-# all read-only. Each can be turned off:
+# plus, read-only:
 #   - Microsoft Graph application permissions AuditLog.Read.All, Directory.Read.All and
-#     Policy.Read.All, with admin consent (enable_entra_checks)
-#   - Built-in "Key Vault Reader" on the subscription (enable_key_vault_checks)
-#   - A custom role with Prowler's "ProwlerRole" actions (enable_app_service_checks)
+#     Policy.Read.All, with admin consent (enable_entra_checks, default on)
+#   - Built-in "Key Vault Reader" on the subscription (enable_key_vault_checks, default
+#     off: Symetri's connection test accepts only the Reader role for now)
+#
+# No custom role: Prowler's "ProwlerRole" actions (Function App host keys, App Service
+# app settings) return credentials with write access, so the connector doesn't get them.
 #
 # Works in Azure (public), Azure Government, Azure Government (DoD) and Azure China:
 # set azure_cloud to the same value you choose in the Symetri connector form.
@@ -109,25 +111,12 @@ variable "enable_entra_checks" {
 # metadata only: never secret values or key material. Applies to vaults that use the
 # Azure RBAC permission model; vaults on access policies need a "List" key permission
 # in their own access policy instead.
+# Off by default: Symetri's "Test connection" accepts only the built-in Reader role and
+# fails the connector with "Unauthorized role: Key Vault Reader" until it allows this role.
 variable "enable_key_vault_checks" {
-  description = "Assign the built-in Key Vault Reader role (metadata only) on the subscription."
+  description = "Assign the built-in Key Vault Reader role (metadata only) on the subscription. Leave false until Symetri's connection test accepts this role."
   type        = bool
-  default     = true
-}
-
-# Four Function App checks (access keys, Application Insights, FTPS, runtime version).
-# These actions change nothing, but they return Function App host keys and App Service
-# app settings and connection strings, which can hold secrets.
-variable "enable_app_service_checks" {
-  description = "Create and assign a custom role with the Function App key and App Service settings list actions."
-  type        = bool
-  default     = true
-}
-
-variable "app_service_role_name" {
-  description = "Name of the custom role made when enable_app_service_checks is true. Must be unique in the tenant."
-  type        = string
-  default     = "Symetri Scanner App Service Reader"
+  default     = false
 }
 
 # ---------------------------------------------------------------------------
@@ -275,34 +264,6 @@ resource "azurerm_role_assignment" "key_vault_reader" {
 
   scope                            = local.subscription_scope
   role_definition_name             = "Key Vault Reader"
-  principal_id                     = azuread_service_principal.symetri.object_id
-  principal_type                   = "ServicePrincipal"
-  skip_service_principal_aad_check = true
-}
-
-# Same actions as Prowler's permissions/prowler-azure-custom-role.json ("ProwlerRole").
-resource "azurerm_role_definition" "app_service_reader" {
-  count = var.enable_app_service_checks ? 1 : 0
-
-  name              = var.app_service_role_name
-  scope             = local.subscription_scope
-  description       = "Read-only checks the Reader role doesn't cover: lists Function App host keys and App Service app settings. Changes nothing. Used by the Symetri scanner."
-  assignable_scopes = [local.subscription_scope]
-
-  permissions {
-    actions = [
-      "Microsoft.Web/sites/host/listkeys/action",
-      "Microsoft.Web/sites/config/list/Action",
-    ]
-    not_actions = []
-  }
-}
-
-resource "azurerm_role_assignment" "app_service_reader" {
-  count = var.enable_app_service_checks ? 1 : 0
-
-  scope                            = local.subscription_scope
-  role_definition_id               = azurerm_role_definition.app_service_reader[0].role_definition_resource_id
   principal_id                     = azuread_service_principal.symetri.object_id
   principal_type                   = "ServicePrincipal"
   skip_service_principal_aad_check = true

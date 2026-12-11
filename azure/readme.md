@@ -10,17 +10,18 @@ This Terraform creates a read-only identity Symetri uses to scan your Azure subs
 | API permission | Azure Service Management: `user_impersonation` (delegated). |
 | Role assignment | Built-in **Reader** role on the subscription. Read-only: it can't change or delete anything. |
 
-It also grants the rest of what the Symetri scanner needs for a full Azure scan. Everything is read-only, and you can turn each item off:
+It can also grant these read-only extras:
 
-| Variable (default `true`) | What it adds | Checks that need it |
-| --- | --- | --- |
-| `enable_entra_checks` | Microsoft Graph **application** permissions `AuditLog.Read.All`, `Directory.Read.All` and `Policy.Read.All`, with admin consent. | Microsoft Entra ID checks: users and MFA registration, conditional access, security defaults, authorization and authentication-method policies, directory roles, app registrations. |
-| `enable_key_vault_checks` | Built-in **Key Vault Reader** role on the subscription. It reads key, secret and certificate metadata, never secret values or key material. | Key rotation policy checks. |
-| `enable_app_service_checks` | Custom role **Symetri Scanner App Service Reader** (`app_service_role_name`) on the subscription, with two actions: `Microsoft.Web/sites/host/listkeys/action` and `Microsoft.Web/sites/config/list/Action`. These are the same actions as Prowler's `ProwlerRole`. | 4 Function App checks: access keys, Application Insights, FTPS, runtime version. |
+| Variable | Default | What it adds | Checks that need it |
+| --- | --- | --- | --- |
+| `enable_entra_checks` | `true` | Microsoft Graph **application** permissions `AuditLog.Read.All`, `Directory.Read.All` and `Policy.Read.All`, with admin consent. | Microsoft Entra ID checks: users and MFA registration, conditional access, security defaults, authorization and authentication-method policies, directory roles, app registrations. |
+| `enable_key_vault_checks` | `false` | Built-in **Key Vault Reader** role on the subscription. It reads key, secret and certificate metadata, never secret values or key material. | Key rotation policy checks. |
 
-If you turn one off, the checks that need it don't run and the rest of the scan still works.
+If one is off, the checks that need it don't run and the rest of the scan still works.
 
-> **About the App Service role:** its two actions change nothing, but they return Function App host keys and the app settings and connection strings of App Service apps, which can contain secrets. Set `enable_app_service_checks = false` if Symetri shouldn't be able to read them.
+> **Keep `enable_key_vault_checks = false` for now.** Symetri's **Test connection** accepts only the built-in **Reader** role on the subscription. With Key Vault Reader assigned, it fails with `Unauthorized role: Key Vault Reader`. Turn it on only once Symetri accepts that role.
+
+> **No App Service role.** Prowler's custom `ProwlerRole` adds `Microsoft.Web/sites/host/listkeys/action` and `Microsoft.Web/sites/config/list/Action`. They change nothing themselves, but they return Function App master/host keys and App Service app settings (for example a storage account key in `AzureWebJobsStorage`), which give write access. The connector must stay read-only, so this Terraform doesn't grant them. Without them, 4 Function App checks don't run: access keys, Application Insights, FTPS and runtime version.
 
 > **Key Vaults on access policies:** Key Vault Reader only covers vaults that use the **Azure role-based access control** permission model. For a vault that uses **Vault access policy**, add an access policy for `symetri-scanner` with the **List** key permission, or its key rotation checks can't run.
 
@@ -40,7 +41,7 @@ It works in every cloud the Symetri connector supports:
 - In Microsoft Entra ID:
   - permission to create app registrations (for example the **Application Developer** role, or the default setting that lets users register applications)
   - **Privileged Role Administrator** or **Global Administrator**, to grant admin consent for the Microsoft Graph application permissions. You don't need this with `enable_entra_checks = false`.
-- On the subscription: **Owner** or **User Access Administrator**, to create the custom role and assign roles. **Contributor** isn't enough. With `enable_app_service_checks = false` (no custom role), **Role Based Access Control Administrator** is enough too.
+- On the subscription: **Owner**, **User Access Administrator** or **Role Based Access Control Administrator**, to assign roles. **Contributor** isn't enough.
 
 ## Deployment Steps
 
@@ -66,9 +67,7 @@ Copy `terraform.tfvars.example` to `terraform.tfvars` and fill it in. Don't comm
 | `app_display_name` | No (default `symetri-scanner`) | Name of the app registration. |
 | `client_secret_expiry_months` | No (default `12`) | How long the client secret is valid, 1 to 24 months. |
 | `enable_entra_checks` | No (default `true`) | Microsoft Graph read permissions with admin consent. See the table at the top. |
-| `enable_key_vault_checks` | No (default `true`) | Key Vault Reader role. |
-| `enable_app_service_checks` | No (default `true`) | Custom App Service role. |
-| `app_service_role_name` | No (default `Symetri Scanner App Service Reader`) | Name of the custom role. It must be unique in the tenant. |
+| `enable_key_vault_checks` | No (default `false`) | Key Vault Reader role. Keep it off for now: Symetri's connection test accepts only Reader. |
 
 For Azure Government, for example:
 
@@ -116,7 +115,7 @@ Then test the connection and save the connector.
 In your cloud's portal:
 
 - **App registrations** → `symetri-scanner`: the client ID matches `client_id`. Under **API permissions**, Azure Service Management `user_impersonation` is listed and, with `enable_entra_checks`, Microsoft Graph `AuditLog.Read.All`, `Directory.Read.All` and `Policy.Read.All` show **Granted for <your tenant>**.
-- **Subscriptions** → your subscription → **Access control (IAM)** → **Role assignments**: `symetri-scanner` has **Reader**, plus **Key Vault Reader** and **Symetri Scanner App Service Reader** unless you turned them off.
+- **Subscriptions** → your subscription → **Access control (IAM)** → **Role assignments**: `symetri-scanner` has **Reader** and no other role (plus **Key Vault Reader** only if you set `enable_key_vault_checks = true`). Then **Test connection** in Symetri passes.
 
 ## Rotating the client secret
 
@@ -145,7 +144,7 @@ Microsoft Graph permission IDs aren't the same in every cloud, so Terraform look
 
 ## Cleanup
 
-To remove the app registration, its secret, the Microsoft Graph consent, the role assignments and the custom role, run:
+To remove the app registration, its secret, the Microsoft Graph consent and the role assignments, run:
 
 ```bash
 terraform destroy

@@ -14,8 +14,7 @@ subscription_id = "00000000-0000-0000-0000-000000000000"
 # app_display_name            = "symetri-scanner"
 # client_secret_expiry_months = 12
 
-# Optional: read-only extras for a full scan. Each defaults to true; set false to leave it out.
-# enable_entra_checks       = true # Microsoft Graph read permissions + admin consent
-# enable_key_vault_checks   = true # Key Vault Reader (metadata only)
-# enable_app_service_checks = true # custom role: Function App keys / App Service settings list
-# app_service_role_name     = "Symetri Scanner App Service Reader"
+# Optional: read-only extras.
+# enable_entra_checks     = true  # Microsoft Graph read permissions + admin consent
+# enable_key_vault_checks = false # Key Vault Reader (metadata only). Keep false: Symetri's
+#                                 # connection test accepts only the Reader role for now
