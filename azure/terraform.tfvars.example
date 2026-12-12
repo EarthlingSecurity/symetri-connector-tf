@@ -1,0 +1,20 @@
+# Copy to terraform.tfvars and fill in. Don't commit terraform.tfvars.
+
+# Cloud your tenant is in: public, usgov (Azure Government),
+# usgovdod (Azure Government DoD) or china (Azure China, 21Vianet).
+azure_cloud = "public"
+
+# Subscription Symetri scans.
+subscription_id = "00000000-0000-0000-0000-000000000000"
+
+# Optional: defaults to the tenant of your az login session.
+# tenant_id = "00000000-0000-0000-0000-000000000000"
+
+# Optional.
+# app_display_name            = "symetri-scanner"
+# client_secret_expiry_months = 12
+
+# Optional: read-only extras.
+# enable_entra_checks     = true  # Microsoft Graph read permissions + admin consent
+# enable_key_vault_checks = false # Key Vault Reader (metadata only). Keep false: Symetri's
+#                                 # connection test accepts only the Reader role for now
